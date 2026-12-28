@@ -63,3 +63,7 @@
 ## 反馈问题
 
 请在 [GitHub Issues](https://github.com/mikiyamu/TradeFix/issues) 中注明游戏构建、文明、起点和终点、启用的模组，以及开关补丁后的差异。分享日志或存档前请检查其中的个人信息。
+
+## 特别致谢
+
+感谢 [cru121](https://github.com/cru121) 在 [civ6-gamecore-reference](https://github.com/cru121/civ6-gamecore-reference/tree/89311d9c22f1fa6b5feb6a00d2d0e000022923de) 中分享《文明 VI》游戏核心参考资料，为本项目分析商路寻路逻辑提供了帮助。
