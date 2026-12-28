@@ -1,0 +1,13 @@
+<Mod id="ac174578-089d-44f7-843c-ccd413726f43" version="3">
+ <Properties>
+  <Name>Portugal Route Probe</Name>
+  <Description>Read-only canal route hints and trade diagnostics. See Lua.log for PTROUTE.</Description>
+  <Teaser>Report selected trader route checks</Teaser>
+  <AffectsSavedGames>0</AffectsSavedGames><CompatibleVersions>2.0</CompatibleVersions>
+ </Properties>
+ <InGameActions>
+  <ImportFiles id="PTProbeFiles"><File>PTCanalHint.lua</File><File>PortugalProbe.lua</File><File>PortugalProbe.xml</File></ImportFiles>
+  <AddUserInterfaces id="PTProbeUI"><Properties><Context>InGame</Context></Properties><File>PortugalProbe.xml</File></AddUserInterfaces>
+ </InGameActions>
+ <Files><File>PortugalProbe.xml</File><File>PTCanalHint.lua</File><File>PortugalProbe.lua</File></Files>
+</Mod>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Context>
+  <Grid ID="RouteHint" Anchor="L,T" Offset="324,104" Size="408,176" Hidden="1" Texture="Controls_PanelBlue" SliceCorner="25,28" SliceSize="33,18" SliceTextureSize="83,75" ConsumeAllMouse="1">
+    <Label ID="HintTitle" Offset="16,10" Style="FontNormal16" Color="242,206,130,255"/>
+    <Label ID="HintCities" Offset="16,36" Style="FontNormal20" Color="255,255,255,255" TruncateWidth="374"/>
+    <Label ID="HintReason" Offset="16,70" Style="FontNormal16" Color="230,241,245,255" WrapWidth="378"/>
+    <Label ID="HintAlt" Offset="16,103" Style="FontNormal14" Color="177,218,226,255" TruncateWidth="378"/>
+    <GridButton ID="HintClose" Anchor="R,T" Offset="10,6" Size="54,26" String="关闭" Style="FontNormal14" Texture="Controls_ButtonControl.dds" SliceCorner="10,10" SliceSize="1,1" SliceTextureSize="24,24" StateOffsetIncrement="0,24" />
+    <GridButton ID="HintLocate" Anchor="L,B" Offset="16,12" Size="110,30" String="定位运河" Style="FontNormal16" Texture="Controls_ButtonControl.dds" SliceCorner="10,10" SliceSize="1,1" SliceTextureSize="24,24" StateOffsetIncrement="0,24" />
+    <GridButton ID="HintAltButton" Anchor="L,B" Offset="135,12" Size="120,30" String="定位备选起点" Style="FontNormal16" Texture="Controls_ButtonControl.dds" SliceCorner="10,10" SliceSize="1,1" SliceTextureSize="24,24" StateOffsetIncrement="0,24" />
+    <GridButton ID="HintNext" Anchor="R,B" Offset="16,12" Size="100,30" String="下一条" Style="FontNormal16" Texture="Controls_ButtonControl.dds" SliceCorner="10,10" SliceSize="1,1" SliceTextureSize="24,24" StateOffsetIncrement="0,24" />
+  </Grid>
+</Context>

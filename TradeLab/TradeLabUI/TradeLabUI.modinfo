@@ -1,0 +1,14 @@
+<Mod id="d54b8fea-8992-4c99-9944-f9015d53cc32" version="1">
+  <Properties>
+    <Name>Trade Lab - Rome Monitor</Name>
+    <Description>Read-only diagnostics for Trade Lab - Rome. Search Lua.log for TLROME.</Description>
+    <Teaser>Automatic checks on load and turn start</Teaser>
+    <AffectsSavedGames>0</AffectsSavedGames>
+    <CompatibleVersions>2.0</CompatibleVersions>
+  </Properties>
+  <InGameActions>
+    <ImportFiles id="TLRomeFiles"><File>TLRome.lua</File><File>TLRome.xml</File></ImportFiles>
+    <AddUserInterfaces id="TLRomeUI"><Properties><Context>InGame</Context></Properties><File>TLRome.xml</File></AddUserInterfaces>
+  </InGameActions>
+  <Files><File>TLRome.lua</File><File>TLRome.xml</File></Files>
+</Mod>

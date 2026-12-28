@@ -1,0 +1,19 @@
+<Mod id="b2bc68e9-d60d-48cd-8563-47c251bd9de4" version="1">
+  <Properties>
+    <Name>Trade Overview Origin Fix</Name>
+    <Description>Use the actual origin cities in the vanilla Available Routes tab. Disable when using another trade overview replacement.</Description>
+    <Teaser>Fix missing origins in Available Routes</Teaser>
+    <AffectsSavedGames>0</AffectsSavedGames>
+    <CompatibleVersions>2.0</CompatibleVersions>
+  </Properties>
+  <InGameActions>
+    <ReplaceUIScript id="TradeOriginFixOverview">
+      <Properties>
+        <LuaContext>TradeOverview</LuaContext>
+        <LuaReplace>OriginFix.lua</LuaReplace>
+      </Properties>
+    </ReplaceUIScript>
+    <ImportFiles id="TradeOriginFixFiles"><File>OriginFix.lua</File></ImportFiles>
+  </InGameActions>
+  <Files><File>OriginFix.lua</File></Files>
+</Mod>

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.Civ6Save binary
+*.Civ6Map binary
+*.zip binary
+*.dll binary
+*.exe binary

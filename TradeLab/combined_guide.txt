@@ -1,0 +1,31 @@
+TradeLab | 文明 VI 商路测试地图
+Windows《风云变幻》XP2 单机。葡萄牙地图另需葡萄牙文明包。TradeFix 补丁单独安装。
+
+安装
+退出游戏，打开文档下的 My Games\Sid Meier's Civilization VI。
+将 Saves\WorldBuilder 下两张地图复制到同名目录，两份首回合存档放入 Saves\Single。
+如已有同名文件，请先备份。启动游戏，在额外内容中启用要测试的地图。
+可选监测模组放在 Mods 下。更新旧版时请同时更新 TradeLabUI，以便识别罗马第 22 行。
+
+罗马综合对照 | TradeLab_Rome_Combined.Civ6Map
+直接载入 Rome-Combined-T1.Civ6Save，首回合容量 1，活动商路 0。
+也可新建单人对局，选择风云变幻、图拉真、埃及对手、决斗、城邦 0，地图选择“商路实验室 - 罗马综合对照”。
+第 12 行和第 22 行各有一名商人，共享商路容量。先检查两组，再建立商路。
+如要分别验证实际出发，请每次重载首回合存档。比较补丁开关时，请彻底退出游戏后重新启动。
+
+每行从 (6,y) 前往 (22,y)，格数包含起终点。原版结果来自离线回放。
+开启 V3 后，实机首回合路径查询与下列多标签结果一致，第 12、22 行均通过商人操作预检。
+第 6 行   山地封闭捷径，绕贸易站。原版和多标签搜索均为 18 格。
+第 12 行  平地直道和贸易站绕行并存。原版无路径，多标签搜索 18 格。
+第 18 行  无贸易站，直达超距。两种搜索都无路径。
+第 22 行  森林丘陵对照，(9,22) 刻意不铺路。两种搜索均为 18 格。
+
+葡萄牙 | TradeLab_Portugal.Civ6Map
+载入 Portugal-T1.Civ6Save，或用若昂三世、埃及对手、决斗、城邦 0 新建对局。
+确认已接触埃及。第 10 行里斯本 (6,10) 到 RA_KEDET (11,10)，原版无路径，V3 应恢复 7 格。
+第 4、16、22 行为对照组，原版均可找到 7 格路线。
+
+可选监测
+启用 Trade Lab - Rome Monitor 和 Portugal Route Probe。查看下列文件中的 TLROME、PTROUTE 记录。
+%LOCALAPPDATA%\Firaxis Games\Sid Meier's Civilization VI\Logs\Lua.log
+罗马综合地图应显示 variant=combined。第 22 行 missingRoad=1 是预设的丘陵地形对照。
