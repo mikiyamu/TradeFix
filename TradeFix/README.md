@@ -1,4 +1,4 @@
-# TradeFix V3 构建与验证
+# TradeFix V4-dev 构建与验证
 
 使用 Windows x64 和 MinGW-w64 的 64 位 g++。在仓库根目录执行以下 PowerShell 命令，输出到独立的 `build` 目录。重新编译前请退出使用该目录的游戏实例。
 
@@ -25,7 +25,7 @@ Windows《文明 VI：风云变幻》XP2 构建 26595377。开发时使用的 `G
 | 位置 | 如何判断 |
 |---|---|
 | 启动器旁的 `injector.log` | `injected OK` 表示 DLL 已加载 |
-| 游戏日志目录的 `TradeFix.log` | `V3 solver patch applied` 表示补丁已应用。首次补回路径会记录 `solve: OK` |
+| 游戏日志目录的 `TradeFix.log` | 当前开发版会记录 `V4-dev solver patch applied`。首次补回路径会记录 `solve: OK` 和 `route=` 摘要 |
 
 在资源管理器中打开 `%LOCALAPPDATA%\Firaxis Games\Sid Meier's Civilization VI\Logs`。需要排查时，在该目录中创建空文件 `TradeFix.normal` 记录每条恢复的路线，或创建 `TradeFix.verbose` 查看逐次搜索记录。移除这两个标记文件后恢复默认日志级别。
 

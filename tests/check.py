@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,8 +25,15 @@ def check_mods():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xp2", action="store_true", help="Include licensed local XP2 replay")
+    parser.add_argument("--native", action="store_true", help="Test the C++17 solver with g++")
     args = parser.parse_args()
     check_mods()
+    if args.native:
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "solver-test.exe"
+            subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra",
+                            "tests/solver.cpp", "-o", exe], cwd=ROOT, check=True)
+            subprocess.run([exe], check=True)
     jobs = [
         ("texlua", "test_probe.lua"),
         ("texlua", "TradeLab/test_origin.lua"),

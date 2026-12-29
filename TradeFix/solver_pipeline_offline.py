@@ -1,4 +1,4 @@
-"""Offline proof + spec for the V3 multi-label solver integration.
+"""Offline proof + spec for the V4-dev multi-label solver integration.
 
 Runs the WHOLE rescue pipeline against the real engine code (merge_probe drives
 the actual GameCore_XP2 functions under Unicorn):
@@ -33,7 +33,7 @@ OUTVEC, OUTBUF = 0x50000, 0x50040
 def solve(expand, width, origin, target, init_range):
     """Multi-label Dijkstra. Label=(node,cost,range,parent). Keeps Pareto-optimal
     (cost,range) per node (lower cost & higher range dominate). Returns (path,cost)
-    or None. Mirrors TradeFixV2/solver.cpp; this is the C++ port reference."""
+    or None. Mirrors TradeFix/solver.hpp; this is the C++ port reference."""
     labels = [(origin, 0, init_range, -1)]
     front = {origin: [(0, init_range)]}
 
@@ -55,8 +55,9 @@ def solve(expand, width, origin, target, init_range):
             if best is None or lcost < labels[best][1]:
                 best = lid
             continue
-        for child, crange, ecost in expand(node, lrange):
-            if crange < 0:
+        edges = sorted(expand(node, lrange), key=lambda e: (e[0], e[2], -e[1]))
+        for child, crange, ecost in edges:
+            if crange < 0 or ecost < 0 or cost + ecost > 0x7fffffff:
                 continue
             ncost = lcost + ecost
             if dominated(child, ncost, crange):
@@ -113,6 +114,10 @@ def main():
     width, target, init_range, expand = merge_probe.search(export_steps=True, **case)
     res = solve(expand, width, 0, target, init_range)
     assert res, "solver found no path"
+    def reverse_edges(node, left):
+        return reversed(list(expand(node, left)))
+
+    assert solve(reverse_edges, width, 0, target, init_range) == res
     path_idx, cost = res
     coords = [(i % width, i // width) for i in path_idx]
 

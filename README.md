@@ -1,5 +1,7 @@
 # TradeFix
 
+> 当前分支为 V4-dev，正在验证多人游戏的寻路一致性。下方发布包仍为 V3 单机版。两个版本均未通过多人实测。见[联机验证进度](docs/testing.md#v4-dev-联机验证)。
+
 《文明 VI：风云变幻》单机商路寻路修复补丁。
 
 **[下载最新版本](https://github.com/mikiyamu/TradeFix/releases/latest)** · [MIT 许可证](LICENSE)

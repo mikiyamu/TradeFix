@@ -1,0 +1,46 @@
+﻿Subject
+[Civ VI: Gathering Storm] A shortcut can hide a valid trade route through a Trading Post
+
+Description
+Hello 2K Support,
+
+Please forward this trade route pathfinding issue to the Civilization VI gameplay team. A Trader can lose access to a destination when a cheaper shortcut is available, even though the original route through a Trading Post is still open. The shortcut runs out of range before reaching the destination.
+
+Environment
+Windows PC, Steam build 26595377, Gathering Storm (XP2), single-player. 
+Reproduction files
+The support form would not accept my ZIP attachment. The two WorldBuilder maps and matching turn-one saves are available here:
+https://github.com/mikiyamu/TradeFix/releases/download/v3.0.0/TradeLab-TestMaps-XP2.zip
+
+Extract only the Saves folder. No patch or diagnostic mod is needed. If external downloads are restricted, please let me know how I can provide the files directly.
+
+How to reproduce (Rome, Trajan)
+1. With the game closed, copy the .Civ6Map files into Saves/WorldBuilder and the .Civ6Save files into Saves/Single under Documents/My Games/Sid Meier's Civilization VI. Enable the Rome test map in Additional Content.
+2. Load Rome-Combined-T1.Civ6Save. On turn one, leave all four trade route slots unused.
+3. Select the Trader in Aquileia (6,12), open the trade route destination list and look for Arretium (22,12).
+4. Without starting a route, compare the other Traders listed below.
+
+Expected
+Arretium should be selectable. The direct route exceeds land trade range, but a detour through Ravenna (9,13) refreshes the Trader's range at its Trading Post. The complete route covers 18 tiles, including both endpoints.
+
+Failure to check
+The search returns no path for Aquileia to Arretium, leaving Arretium unavailable. The following comparisons on the same map isolate the effect of the shortcut.
+
+- Ostia to Cumae (row 6) — Mountains block the shortcut. The detour works.
+- Aquileia to Arretium (row 12) — A flat shortcut is open. The detour is missed.
+- Neapolis to Taranto (row 22) — A wooded hill makes the shortcut more expensive. The detour works.
+- Mediolanum to Lugdunum (row 18) — No Trading Post is available en route. The destination is correctly out of range.
+
+Evidence and scope
+The unmodified Rome results above come from offline replay of the XP2 pathfinder. In-game route queries with an experimental fix returned an 18-tile path for Aquileia to Arretium and still rejected the out-of-range control. These checks cover path availability. I have not verified completion of the full trade journey or multiplayer behavior.
+
+Second example (Portugal Pack required)
+Enable the Portugal map and load Portugal-T1.Civ6Save. After meeting Egypt, select the Trader in Lisbon (6,10) and check for Egypt's Ra-Kedet (11,10). The same failure occurs at a canal. The experimental fix finds a seven-tile route via the coast.
+
+Possible cause
+In the Portugal replay, two paths reach the canal at (8,10), three steps from the destination. The land shortcut costs 400 and has only one step of range left. The coastal approach costs 500 and has 42 steps left. These are internal path costs, not travel times. The search appears to discard the coastal approach because it costs more, even though it is the only one that can reach the destination.
+
+Suggested fix
+When comparing arrivals at the same tile under equivalent movement conditions, discard an arrival only if another costs no more and has at least as much range remaining. Please use the Rome controls to verify that valid detours remain available and destinations beyond range remain blocked.
+
+Thank you for investigating.
