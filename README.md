@@ -23,7 +23,22 @@
 
 测试环境为 Windows 单机版《风云变幻》XP2，游戏构建 **26595377**。补丁依赖特定版本的游戏核心。游戏更新后请先检查兼容性，多人游戏尚未验证。
 
-## 安装与停用
+## V4-dev 安装与停用
+
+**首次使用需要安装磁盘补丁，并配置 Steam 启动选项。之后从 Steam 启动即可，无需每次手动注入。** 磁盘补丁把商路查询转交给当前进程中的 `TradeFix.dll`。如果 DLL 没有加载，游戏会继续使用原版寻路。
+
+1. 退出游戏并备份存档。按[开发版构建与安装说明](TradeFix/README.md)编译当前分支，核对游戏版本并安装磁盘补丁。请勿混用 V3 发布包和 V4 开发版。
+2. 在 Steam 的《文明 VI》属性中保存原有启动选项，再填入下方命令。将路径改为本机编译出的启动器路径，保留引号和 `%command%`。将同一版本的 `TradeFix.dll` 放在启动器旁。
+
+   ```text
+   "D:\Mods\TradeFix\build\injector.exe" %command%
+   ```
+
+3. 从 Steam 启动，在启动器检测到游戏后的 5 分钟内进入《风云变幻》对局。打开商人面板查询目的地，检查[本次启动的日志](TradeFix/README.md#日志)中是否出现 `OK: TradeFix wired`。
+
+如果之前能用、现在失效，先检查 Steam 启动选项是否为空。游戏更新或 Steam 验证文件完整性也可能还原磁盘补丁，重新安装前请核对版本。完整停用时退出游戏，恢复 Steam 启动选项，并按开发版说明还原游戏核心。
+
+## V3 发布版安装与停用
 
 1. 备份存档，退出游戏。将同一版本的 `injector.exe` 和 `TradeFix.dll` 放在同一文件夹。
 2. 在 Steam 库中打开《文明 VI》的属性，保存原有启动选项。将下方示例路径改成实际路径，保留引号和 `%command%`。
@@ -55,14 +70,14 @@
 
 | 目录或文件 | 用途 |
 |---|---|
-| [TradeFix](TradeFix/) | V3 补丁、Windows 启动器和离线验证 |
+| [TradeFix](TradeFix/) | V4-dev 磁盘补丁、Windows 启动器和离线验证 |
 | [PortugalProbe](PortugalProbe/) | 可选模组，记录商人的目标查询和运河提示 |
 | [TradeLab/TradeLabUI](TradeLab/TradeLabUI/) | 可选模组，监测罗马和葡萄牙测试地图 |
 | [TradeLab/TradeOriginFix](TradeLab/TradeOriginFix/) | 独立的商路总览起点漏列修复 |
 | [tests](tests/) | 统一测试入口 |
 | [merge_probe.py](merge_probe.py) 和 [range_probe.py](range_probe.py) | 在本机运行的离线地图和距离验证工具 |
 
-常规游玩只需要启动器和补丁。测试地图和首回合存档同时保存在 TradeLab 目录及 Release 测试包中。使用其他商路总览替换模组时，请停用 Trade Overview Origin Fix。
+测试地图和首回合存档同时保存在 TradeLab 目录及 Release 测试包中。使用其他商路总览替换模组时，请停用 Trade Overview Origin Fix。
 
 ## 反馈问题
 
