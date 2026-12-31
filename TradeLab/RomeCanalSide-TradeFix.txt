@@ -1,0 +1,2 @@
+﻿solve: OK (6,10)->(11,10) cost=179200 steps=6 labels=23 route=02035d212a4991fc  [first rescue; quiet hereafter]
+   path: (11,10)(10,10)(9,10)(8,10)(7,10)(6,10)

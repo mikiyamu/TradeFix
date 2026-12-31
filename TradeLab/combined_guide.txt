@@ -3,9 +3,9 @@ Windows《风云变幻》XP2 单机。葡萄牙地图另需葡萄牙文明包。
 
 安装
 退出游戏，打开文档下的 My Games\Sid Meier's Civilization VI。
-将 Saves\WorldBuilder 下两张地图复制到同名目录。将 Saves\Single 下的 Rome-Combined-T1.Civ6Save 和 Portugal-T1.Civ6Save 复制到同名目录。两份存档均对应四商队版地图。
+将 Saves\WorldBuilder 下三张地图复制到同名目录。将 Saves\Single 下的 Rome-Combined-T1.Civ6Save 和 Portugal-T1.Civ6Save 复制到同名目录。两份存档均对应四商队版地图。
 如已有同名文件，请先备份。启动游戏，在额外内容中启用要测试的地图。
-可选监测模组放在 Mods 下。更新旧版时请同时更新 TradeLabUI，以便识别罗马第 22 行。
+将包内 Mods 下两个 CanalSide 目录复制到文档的同名 Mods 目录，每个目录只放一个 .Civ6Map 文件。可选监测模组 TradeLabUI 和 PortugalProbe 也放在 Mods 下。更新旧版时请同时更新 TradeLabUI，以便识别罗马第 22 行。
 
 罗马综合对照 | TradeLab_Rome_Combined.Civ6Map
 选择风云变幻、图拉真、埃及对手、决斗、城邦 0，地图选择“商路实验室 - 罗马综合对照”。
@@ -30,3 +30,16 @@ Windows《风云变幻》XP2 单机。葡萄牙地图另需葡萄牙文明包。
 启用 Trade Lab - Rome Monitor 和 Portugal Route Probe。查看下列文件中的 TLROME、PTROUTE 记录。
 %LOCALAPPDATA%\Firaxis Games\Sid Meier's Civilization VI\Logs\Lua.log
 罗马综合地图应显示 variant=combined。第 22 行 missingRoad=1 是预设的丘陵地形对照。
+
+V4 新增三张地图均需新建对局，使用风云变幻、决斗、城邦 0，埃及对手为克利奥帕特拉。
+若之前安装过两张运河侧面上岸图，只保留一份 .Civ6Map。移走这两张图旧目录里的同名 .modinfo 和 Config.xml，避免失去文明与尺寸限制。保留监测模组自己的 .modinfo。
+
+葡萄牙三环港口 | Saves\WorldBuilder\TradeLab_Portugal_Harbor.Civ6Map
+若昂三世。选择里斯本商人前往 RA_KEDET，检查第 10 行是否返回 446,447,448,449,450,451。第 16 行二环港口可通商，第 22 行内陆无港口不可达。搜索 Lua.log 的 TLPTH|。
+
+葡萄牙运河侧面上岸 | Mods\TradeLabPortugalCanalSide\TradeLab_Portugal_CanalSide.Civ6Map
+罗马运河侧面上岸 | Mods\TradeLabRomeCanalSide\TradeLab_Rome_CanalSide.Civ6Map
+分别选择若昂三世与图拉真。第 4 行运河直连终点，第 10 行运河侧面上岸，第 16 行无运河，第 22 行另有孤立湖港。葡萄牙应仅第 4 行可达，罗马应仅第 16 行不可达。分别搜索 TLPTSIDE| 与 TLROMESIDE|。
+
+卸载测试包
+退出游戏，仅移走本包安装的三张 WorldBuilder 地图、两个 CanalSide 目录、两个监测模组目录以及两份测试存档。原有文件请从自己的备份还原。不要删除整个 Mods 或 Saves 目录。

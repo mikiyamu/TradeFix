@@ -1,6 +1,8 @@
 """Offline XP2 range check. No game process, no writes to game files.
 Requires pefile and unicorn. External map/plot/city lookups are synthetic.
 C=endpoint city (dual), H=destination harbor (water), L=land, W=water.
+A=origin harbor, T=intermediate city, F=intermediate harbor,
+D=canal district, B=Panama wonder tile (assumed dual unless specified).
 """
 import hashlib, os, sqlite3, struct, sys, tempfile
 from pathlib import Path
@@ -67,27 +69,46 @@ def mock(u,pc,size,_):
     elif image[pc]==0xe8 or image[pc]==0xff and image[pc+1]&56==16:
         raise ValueError('unmocked call '+hex(pc))
 u.hook_add(UC_HOOK_CODE,mock,begin=0x3921c0,end=0x392450)
-def run(route,portugal=True,water=45,center='dual',harbor='water',post=False):
+def run(route,portugal=True,water=45,center='dual',harbor='water',post=False,
+        *, limit_from=None, panama='dual', single_step=None):
+    """limit_from selects predecessor types subject to Portugal's cap.
+
+    None retains the game rule. 'dual' selects by domain, not district type.
+    Only the permission input changes per step,
+    leaving the initial range, domain change and refuel inputs intact.
+    """
+    domains={'W':'water','H':harbor,'A':harbor,'F':harbor,'L':'land',
+             'C':center,'T':center,'D':'dual','B':panama}
+    embark='CHAFT'
     base=3 if portugal else 15
     remain=base
     values=[]
     for i,(a,b) in enumerate(zip(route,route[1:])):
-        def domain(k): return {'W':'water','H':harbor,'L':'land','C':center}[k]
+        if single_step is not None:
+            if i != single_step[0]:continue
+            remain=single_step[1]
+        def domain(k): return domains[k]
         swap={domain(a),domain(b)}=={'land','water'}
-        if swap and a not in 'CH' and b not in 'CH':return values+['no embark']
+        if swap and a not in embark and b not in embark:return values+['no embark']
         put(ctx+0x1b8,0,8)
-        put(ctx+0x1a2,int(not portugal),1)
+        if limit_from == 'dual':
+            capped=portugal and domain(a)=='dual' and domain(b)=='land'
+        else:
+            capped=portugal and (limit_from is None or a in limit_from)
+        put(ctx+0x1a2,int(not capped),1)
         for j,r in enumerate((base,base,water,3)):put(ctx+0x1a4+4*j,r)
         put(prev+0x28,remain*256)
         put(prev+0x30,i,2);put(nxt+0x30,i+1,2)
         put(ctx+0xd0,0);put(ctx+0xd8,len(route)-1)
-        put(0x19000+0xc0,0 if i==0 else len(route)-1)
-        put(0x18000+0xe1,128 if a in 'CH' else 0,1)
+        city_x=0 if i==0 or a=='A' else i if a in 'TF' else len(route)-1
+        put(0x19000+0xc0,city_x)
+        put(0x18000+0xe1,128 if a in embark else 0,1)
         global answers
         answers={0x392294:0x14000,0x3922a5:0x15000,0x3922b2:int(swap),
                  0x3922d7:int(domain(b)=='land'),0x3922ee:0x16000,
-                 0x39231c:0x17000 if a in 'CH' else 0,0x392335:0x18000,
-                 0x392353:0x19000,0x392371:int(post),0x3923d0:int(domain(b)=='land'),
+                 0x39231c:0x17000 if a in embark+'D' else 0,0x392335:0x18000,
+                 0x392353:0x19000,0x392371:int(post if isinstance(post,bool) else a in post),
+                 0x3923d0:int(domain(b)=='land'),
                  0x3923e4:int(domain(b)=='water')}
         put(stack+0x28,ctx,8)
         for reg,v in [(UC_X86_REG_RSP,stack),(UC_X86_REG_RCX,0x10000),
@@ -103,6 +124,82 @@ def run(route,portugal=True,water=45,center='dual',harbor='water',post=False):
         assert accepted==int(remain>=0)
         if not accepted:break
     return values
+
+
+def check_canal_only():
+    """Compare distance only. A successful trace does not establish map legality."""
+    cases = [
+        ('origin harbor r3', 'CLLAWWC', {}, [2,0,-1], [2,1,0,44,43,42]),
+        ('target harbor r3', 'CWHLLC', {}, [44,43,2,0,-1], [44,43,2,1,0]),
+        ('canal directly to city', 'CWWDC', {}, [44,43,42,41], [44,43,42,41]),
+        ('side exit', 'CWWDLC', {}, [44,43,42,0,-1], [44,43,42,0,-1]),
+        ('transit city', 'CWTLLLLC', {}, [44,43,0,-1], [44,43,42,41,40,39,38]),
+        ('transit city with post', 'CWTLLLLC', {'post': True}, [44,43,2,0,-1], [44,43,2,1,0,-1]),
+        ('transit harbor', 'CWFLLLLC', {}, [44,43,0,-1], [44,43,0,-1]),
+        ('Panama dual exit', 'CWDBLLLLC', {}, [44,43,42,0,-1], [44,43,42,41,40,39,38,37]),
+        ('Panama canal exit', 'CWDBDLLLLC', {}, [44,43,42,41,0,-1], [44,43,42,41,0,-1]),
+        ('land four steps', 'CLLLC', {}, [2,0,-1], [2,1,0,-1]),
+    ]
+    for name,route,opts,expected,alternative in cases:
+        baseline=run(route,**opts)
+        modified=run(route,limit_from='D',**opts)
+        assert (baseline,modified)==(expected,alternative), (name,baseline,modified)
+        print(name,baseline,'->',modified)
+    # Changing just the assumed domain can invalidate these two counterexamples.
+    for domain in ('land','water'):
+        assert run('CWTLLLLC',center=domain,limit_from='D')[-1]==-1
+        assert run('CWDBLLLLC',panama=domain,limit_from='D')[-1] in (-1,'no embark')
+    assert run('CWDBLLLLC',limit_from='DB')[-1]==-1
+    print('PASS: canal-only cap, 10 pairs and 5 sensitivity checks')
+
+
+def check_dual_exit():
+    """Only the synthetic land-permission input changes, not the game DLL."""
+    def candidate(route, **options):
+        return run(route,limit_from='dual',**options)
+
+    def passes(values):
+        return isinstance(values[-1],int) and values[-1]>=0
+
+    cases=[
+        ('origin r3','CLLAWWC',False,False,[2,1,0,44,43,42]),
+        ('destination r3','CWHLLC',False,False,[44,43,2,1,0]),
+        ('direct canal','CWWDC',False,True,[44,43,42,41]),
+        ('canal side','CWWDLC',False,False,[44,43,42,0,-1]),
+        ('Panama side','CWDBLC',False,False,[44,43,42,0,-1]),
+        ('Panama via canal','CWDBDLC',False,False,[44,43,42,41,0,-1]),
+        ('transit city','CWTLLLLC',False,False,[44,43,0,-1]),
+        ('transit city with post','CWTLLLLC','T',False,[44,43,2,1,0,-1]),
+        ('transit harbor','CWFLLC',False,False,[44,43,0,-1]),
+        ('transit harbor with post','CWFLLC','F',False,[44,43,2,1,0]),
+        ('embark via transit post','CLLFWWC','F',False,[2,1,0,44,43,42]),
+        ('land three steps','CLLC',False,False,[2,1,0]),
+        ('land four steps','CLLLC',False,False,[2,1,0,-1]),
+        ('canal in harbor approach','CWHDLC',False,False,[44,43,2,0,-1]),
+    ]
+    for name,route,post,original_ok,expected in cases:
+        before=run(route,post=post)
+        after=candidate(route,post=post)
+        assert passes(before)==original_ok and after==expected,(name,before,after)
+        print(name,before,'->',after)
+
+    count=0
+    for center in ('dual','land'):
+        for harbor in ('dual','water','land'):
+            for post in (False,True):
+                opts=dict(center=center,harbor=harbor,post=post)
+                for distance in range(1,5):
+                    land='L'*(distance-1)
+                    for route in ('C'+land+'AWWC','CWWH'+land+'C'):
+                        result=candidate(route,**opts)
+                        assert passes(result)==(distance<=3),(route,opts,result)
+                        count+=1
+    for domain in ('dual','water','land'):
+        assert not passes(candidate('CWDBLLLLC',panama=domain))
+        assert not passes(candidate('CWTLLLLC',center=domain))
+    print('PASS: dual exit',len(cases),'pairs,',count,'harbor variants, 6 domain checks')
+
+
 if __name__=='__main__':
     lengths={44,45,46}
     if len(sys.argv)>1:
@@ -125,3 +222,5 @@ if __name__=='__main__':
             out=run('C'+'W'*(steps-1)+'C',pt,limit)
             assert out[-1]==limit-steps
     print('PASS: 72 harbor and 6 water boundary cases')
+    check_canal_only()
+    check_dual_exit()

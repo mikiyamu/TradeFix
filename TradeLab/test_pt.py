@@ -3,6 +3,17 @@ from subprocess import run
 from copy import deepcopy
 s=run(['texlua','TradeLab/test_pt.lua'],cwd=root.parent,capture_output=True,text=True,check=True).stdout
 sample=latest(s)
+side=latest(s.replace('TLPT|','CANAL|').replace('TLPTSIDE|','TLPT|'))
+assert side[0]['complete']
+assert {y:r['case'] for y,r in side[1].items()}=={4:'direct',10:'side',16:'noCanal',22:'sideHarbor'}
+assert all(r['layout']=='true' for r in side[1].values())
+rome=latest(s.replace('TLPT|','CANAL|').replace('TLROMESIDE|','TLPT|'))
+assert rome==side and 'TLROMESIDE|BEGIN' in s
+harbor=latest(s.replace('TLPT|','CANAL|').replace('TLPTH|','TLPT|'))
+assert harbor[0]['complete']
+assert {y:r['case'] for y,r in harbor[1].items()}=={4:'coastal',10:'ring3',16:'ring2',22:'inland'}
+assert all(r['layout']=='true' for r in harbor[1].values())
+assert harbor[1][10]['op']=='false' and harbor[1][10]['path']=='none'
 assert verdict(sample)=='PT_PATTERN_OBSERVED'
 assert verdict(latest(s.split('TLPT|END')[0]))=='NO_COMPLETE_PT_SAMPLE'
 for row,field,value,expect in [(0,'event','load','WAIT_FOR_TURN'),(0,'active','1','CHECK_ACTIVE'),(0,'capacity','0','CHECK_CAPACITY'),

@@ -11,8 +11,7 @@
 //     injector.exe --wait
 // It finds the running Civilization VI process, injects once, and exits.
 //
-// Injection timing is not critical: TradeFix's watchdog re-applies the patch on
-// every save-load, so a single successful injection per game session is enough.
+// V4 requires the matching on-disk patch and one load per game session.
 //
 // Build (MinGW-w64; -mwindows = no console window during the whole session):
 //     g++ -std=c++17 -O2 -s -mwindows injector.cpp -o injector.exe
@@ -185,7 +184,7 @@ int main() {
         if (!gc) { logln("ERROR: %s not loaded after 300s", GAMECORE_DLL); return 1; }
         Sleep(2000);                                  // let GameCore finish init
         logln("injecting %s ...", dll.c_str());
-        if (inject(pid, dll)) logln("injected OK (watchdog now keeps the patch alive)");
+        if (inject(pid, dll)) logln("injected OK");
         else { logln("ERROR: injection failed"); return 1; }
     }
 

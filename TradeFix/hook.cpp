@@ -1,4 +1,4 @@
-// V4-dev DLL hook for Civ6 trade route pathfinding fix — solver-integration branch.
+// V4.0.0 DLL hook for Civ6 trade route pathfinding fix — solver-integration branch.
 //
 // Root cause (confirmed in-game 2026-12-27): the tile pathfinder
 // Pathfinder::Instance::GeneratePath (RVA 0x58000) returns failure (AL==0; the
@@ -40,6 +40,7 @@
 #include <cctype>
 #include <vector>
 #include "solver.hpp"
+#include "harbor.hpp"
 
 // --- Target DLL and addresses (version-specific) ---------------------------
 // SHA-256: 4de40abf7c739f53c1f3f825863ace84dc220e5a42d87620e56fceaf3fbd4dc8
@@ -64,6 +65,11 @@ static constexpr int CTX_TABLE    = 0x128;  // node column table
 static constexpr int CTX_MEMO1    = 0x1B8;  // last-edge memo (reset before each expand)
 static constexpr int CTX_MEMO2    = 0x1C0;
 static constexpr int CTX_NEWRANGE = 0x1C8;  // child's new remaining range at harvest
+// Per-expansion ctx scratch band [CTX_MEMO1 .. CTX_MEMO1+CTX_SCRATCH_LEN): both
+// edge memos (0x1B8,0x1C0) and the new-range slot (0x1C8).  CreateChildren writes
+// only inside this band (verified against the real engine), so snapshotting and
+// restoring it around each expand leaves ctx byte-for-byte unchanged.
+static constexpr int CTX_SCRATCH_LEN = 0x20;  // covers 0x1B8..0x1D7
 // Node (ResultNode) layout.
 static constexpr int NODE_PRED     = 0x00;  // predecessor node*
 static constexpr int NODE_COSTBASE = 0x1C;  // cost (set 0 before expand)
@@ -73,6 +79,14 @@ static constexpr int NODE_X        = 0x30;  // word (m_iX)
 static constexpr int NODE_Y        = 0x32;  // word (m_iY)
 static constexpr int NODE_STATUS   = 0x34;  // word: m_eListType. 0=open, 1=closed,
                                             // 0xFFFF(-1)=unlisted (the reset sentinel)
+static constexpr int NODE_FLAGS    = 0x50;  // byte: trade-accessibility memo; the
+                                            // engine ORs bit 1 (`or [rdi+0x50],2` at
+                                            // RVA 0x39313B) on EVERY neighbour it
+                                            // evaluates.  On an orphan (un-listed)
+                                            // child this bit is never reset, so a
+                                            // stale value from a prior rescue poisons
+                                            // the next vanilla search -> expand()
+                                            // must restore it (see expand()).
 static constexpr int NODE_STRIDE   = 0x58;
 // GeneratePath's success test (0x583b4) is literally `target.m_eListType == 1`.
 // The native reset only re-lists nodes already on m_pOpen/m_pClosed, so our
@@ -136,9 +150,25 @@ static void logmsg(const char* fmt, ...) {          // always emitted
     fflush(logfp);
 }
 
+// Live log level, re-read from the marker files periodically.  Civ wipes its
+// Logs folder on launch, so a marker dropped BEFORE launch does not survive to
+// DLL-attach; this lets the marker be dropped AFTER loading into the game and
+// still take effect (the attach-time g_loglevel snapshot is informational only).
+static int current_verbose_level();           // fwd decl (defined below)
+static int live_loglevel() {
+    static volatile int cached = -1;
+    static volatile DWORD next = 0;
+    DWORD now = GetTickCount();
+    if (cached < 0 || (int)(now - next) >= 0) {  // signed diff tolerates wrap
+        cached = current_verbose_level();
+        next = now + 500;                        // re-check at most ~2x/sec
+    }
+    return cached;
+}
+
 // Emitted only when the live log level is >= lvl (so quiet mode drops it).
 static void vlog(int lvl, const char* fmt, ...) {
-    if (!logfp || g_loglevel < lvl) return;
+    if (!logfp || live_loglevel() < lvl) return;
     va_list ap; va_start(ap, fmt); vfprintf(logfp, fmt, ap); va_end(ap);
     fflush(logfp);
 }
@@ -154,10 +184,48 @@ static int current_verbose_level() {
 }
 
 // --- Oracle: expand one node via the engine, harvest its raw children ------
-// Sets the node's remaining range and cost base, resets the last-edge memo,
-// drives CreateChildren with the harvest trampoline armed, and copies out the
+// Drives CreateChildren with the harvest trampoline armed and copies out the
 // recorded (child node, edge cost, new range) tuples.  Returns child count.
-static int expand(uintptr_t ctx, uintptr_t node, int left, HarvestEntry* out, int maxout) {
+//
+// SIDE-EFFECT-FREE.  CreateChildren prices each of the up to 6 hex neighbours
+// through the engine's trade-accessibility callback, which sets a memo bit in
+// NODE_FLAGS (node+0x50) on EVERY candidate it looks at -- including neighbours
+// that are not harvested (impassable water, off the trade graph, ...).  In
+// oracle mode the child is never linked onto m_pOpen/m_pClosed, so the engine's
+// own reset loop (which only re-lists listed nodes) never clears that bit.  A
+// later vanilla GeneratePath then reads the stale bit and mis-evaluates the
+// node.  Hundreds of DECLINED background rescues (the trade UI scans every
+// no-route city pair) accumulate this dirt until a main-route vanilla query
+// flips to FAIL or returns a bent path -- exactly the in-game "绕路"/detour that
+// only appears with the patch on.  Expanding also writes the source node's
+// range/costbase and the ctx edge-memo/new-range scratch.
+//
+// So we snapshot the source node AND its full 3x3 neighbourhood -- a superset of
+// the 6 hex neighbours, parity-independent, and crucially covering the
+// non-harvested neighbours too -- plus the ctx scratch band, and restore them
+// after harvesting.  A rescue (even a declined one that expands many nodes) then
+// leaves the shared node array and ctx byte-for-byte as the engine left them.
+// Proven to leave zero residue against the real engine offline
+// (scratchpad verify_fix.py over merge_probe's CreateChildren oracle).
+static int expand(uintptr_t ctx, uintptr_t node, int left, HarvestEntry* out, int maxout,
+                  uintptr_t table, int width, int height, int srcx, int srcy) {
+    struct NodeSave { uintptr_t addr; uint8_t bytes[NODE_STRIDE]; };
+    NodeSave saved[9];
+    int ns = 0;
+    for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++) {
+            int nx = srcx + dx, ny = srcy + dy;
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+            uintptr_t col = *(uintptr_t*)(table + 8 * (uintptr_t)nx);
+            if (!col) continue;
+            saved[ns].addr = col + NODE_STRIDE * (uintptr_t)ny;
+            memcpy(saved[ns].bytes, (const void*)saved[ns].addr, NODE_STRIDE);
+            ns++;
+        }
+    uint8_t ctxsave[CTX_SCRATCH_LEN];
+    memcpy(ctxsave, (const void*)(ctx + CTX_MEMO1), sizeof(ctxsave));
+
+    // Inputs the engine needs to price this expansion (undone by the restore).
     *(int32_t*)(node + NODE_RANGE)    = left;
     *(int32_t*)(node + NODE_COSTBASE) = 0;
     *(uint64_t*)(ctx + CTX_MEMO1)     = 0;
@@ -166,12 +234,81 @@ static int expand(uintptr_t ctx, uintptr_t node, int left, HarvestEntry* out, in
     *g_oracle_mode   = 1;
     create_children(ctx, node);
     *g_oracle_mode   = 0;
+
     int n = *g_harvest_count;
     if (n < 0) n = 0;
     if (n > HARVEST_MAX) n = HARVEST_MAX;
     int k = 0;
     for (int i = 0; i < n && k < maxout; i++) out[k++] = g_harvest_buf[i];
+
+    // Restore every byte the expansion touched (harvest is already copied out).
+    for (int i = 0; i < ns; i++)
+        memcpy((void*)saved[i].addr, saved[i].bytes, NODE_STRIDE);
+    memcpy((void*)(ctx + CTX_MEMO1), ctxsave, sizeof(ctxsave));
     return k;
+}
+
+// --- Hex adjacency (odd-row offset) ----------------------------------------
+// Civ VI stores plots in an odd-row offset hex grid (odd rows shifted +x).
+// Each plot has exactly 6 neighbours, NOT the 8 that |dx|<=1 && |dy|<=1 admits:
+//   dy==0            : E/W            -> dx in {+1,-1}
+//   dy==+/-1, ay even: NW/SW,NE?/SE? -> dx in { 0,-1}
+//   dy==+/-1, ay odd : ...           -> dx in { 0,+1}
+// The two "wrong-parity" diagonals (e.g. (6,4)->(7,3): ay=4 even, dx=+1,dy=-1)
+// are NOT hex neighbours, yet the old |dx|,|dy|<=1 guard let them through.  That
+// is how an off-by-one-row garbage coord read during the post-load unstable
+// window slipped into a written-back route.  Rejecting it forces the solver
+// through the real neighbour instead.
+// PARITY CAUTION: if the (ay&1) direction is inverted, every diagonal neighbour
+// is dropped and all diagonal rescues decline (loud, not silent).  Verify on a
+// map whose correct rescue path contains diagonal steps (Portugal harbor rings)
+// before trusting this on diagonal routes.
+static inline bool hex_adjacent(int ax, int ay, int bx, int by) {
+    int dx = bx - ax, dy = by - ay;
+    if (dy == 0) return dx == 1 || dx == -1;          // E / W
+    if (dy == 1 || dy == -1) {
+        int diag = (ay & 1) ? 1 : -1;                 // even row: {0,-1}; odd row: {0,+1}
+        return dx == 0 || dx == diag;
+    }
+    return false;
+}
+
+// XP2 build 26595377. Mirror the plot -> TradeEmbark district -> owning
+// city lookup used by the trade range callback. City ownership is per city,
+// not per player. A water tile alone never establishes a harbor.
+static trade::Tile endpoint_tile(int x, int y, int ox, int oy, int tx, int ty) {
+    using Tile = trade::Tile;
+    using Getter = uintptr_t (*)(uintptr_t);
+    using Lookup = uintptr_t (*)(uintptr_t, const int*);
+    struct DistrictRef { int16_t player, kind; int32_t id; };
+    static_assert(sizeof(DistrictRef)==8);
+    const auto world = reinterpret_cast<uintptr_t (*)()>(base + 0x44d40)();
+    if (!world) return Tile::other;
+    const int xy[] = {x,y};
+    const auto plot = (*reinterpret_cast<Lookup**>(world))[0x50/8](world,xy);
+    if (!plot) return Tile::other;
+    const auto data = (*reinterpret_cast<Getter**>(plot))[0x30/8](plot);
+    if (!data) return Tile::other;
+    const bool water = reinterpret_cast<bool (*)(uintptr_t)>(base + 0x60820)(plot);
+    const DistrictRef ref{*reinterpret_cast<int8_t*>(data+0x1c), 3,
+                          *reinterpret_cast<int32_t*>(data+0x10)};
+    if (ref.id == -1) return water ? Tile::other : Tile::inland;
+    if (ref.player < 0 || ref.player >= 65) return Tile::other;
+    const auto district = reinterpret_cast<uintptr_t (*)(const DistrictRef*)>(
+        base + 0x43030)(&ref);
+    if (!district) return Tile::other;
+    const auto info = reinterpret_cast<Getter>(base + 0x1916c0)(district);
+    if (!info) return Tile::other;
+    if (!(*reinterpret_cast<uint8_t*>(info+0xe1) & 0x80))
+        return water ? Tile::other : Tile::inland;
+    if (!water) return Tile::other; // excludes city centers and trading posts
+    const auto city = reinterpret_cast<Getter>(base + 0x191570)(district);
+    if (!city) return Tile::other;
+    const int cx = *reinterpret_cast<int*>(city+0xc0);
+    const int cy = *reinterpret_cast<int*>(city+0xc4);
+    if (cx==ox && cy==oy) return Tile::origin_port;
+    if (cx==tx && cy==ty) return Tile::destination_port;
+    return Tile::other;
 }
 
 // --- Multi-label solver (PHASE 3) ------------------------------------------
@@ -197,30 +334,72 @@ static int solve_and_writeback(uintptr_t ctx, uintptr_t table, int width, int he
         HarvestEntry kids[HARVEST_MAX];
         uintptr_t node = node_at(idx);
         if (!node) return;
-        int n = expand(ctx, node, left, kids, HARVEST_MAX);
+        int n = expand(ctx, node, left, kids, HARVEST_MAX,
+                       table, width, height, idx % width, idx / width);
         for (int i = 0; i < n; i++) {
             int crange = kids[i].range;
             if (crange < 0) continue;
             uintptr_t cnode = kids[i].node;
             int cx = *(uint16_t*)(cnode + NODE_X), cy = *(uint16_t*)(cnode + NODE_Y);
             if (cx < 0 || cy < 0 || cx >= width || cy >= height) continue;
-            // Reject a harvested child that is not grid-adjacent to its parent.
+            // Reject a harvested child that is not a hex neighbour of its parent.
             // In the unstable window right after a save-load the node table can
             // momentarily read garbage coords; without this an impossible "child"
-            // (e.g. (11,10) off (6,10)) produces a 2-step path that the game then
-            // caches as a broken route.  Every real hex neighbour has |dx|<=1 and
-            // |dy|<=1, so this never drops a legitimate child.
+            // (e.g. (11,10) off (6,10), or an off-by-one-row (7,3) off (6,4))
+            // produces a bent path the game then caches as a broken route.  A
+            // true hex neighbour passes hex_adjacent(), so this never drops a
+            // legitimate child; it does drop the wrong-parity diagonals that the
+            // old |dx|,|dy|<=1 guard admitted.
             {
                 int px = idx % width, py = idx / width;
-                int dx = cx - px, dy = cy - py;
-                if (dx < -1 || dx > 1 || dy < -1 || dy > 1) continue;
+                if (!hex_adjacent(px, py, cx, cy)) {
+                    // Always log: fires only on garbage (a non-hex "neighbour"),
+                    // so it is rare and high-signal even in quiet mode.
+                    logmsg("   reject non-hex child (%d,%d) off (%d,%d)\n", cx, cy, px, py);
+                    continue;
+                }
             }
             int cidx = cy * width + cx;
+            // Coordinate self-consistency (root-cause guard for the post-load
+            // unstable window): the node the oracle handed us (cnode) must be the
+            // very node the table holds at (cx,cy).  When a node's stored (x,y) is
+            // misread a row low -- the (7,4)-read-as-(7,3) glitch -- cnode is the
+            // (7,4) node but node_at((7,3)) addresses a different slot, so they
+            // differ and we drop the misread child instead of routing through a
+            // phantom tile.  In a settled table the oracle's child for (cx,cy) IS
+            // node_at(cidx), so this never drops a legitimate child.  Parity-free.
+            if (node_at(cidx) != cnode) {
+                logmsg("   reject inconsistent child (%d,%d) off (%d,%d) "
+                       "(cnode=%p table=%p)\n", cx, cy, idx % width, idx / width,
+                       (void*)cnode, (void*)node_at(cidx));
+                continue;
+            }
             edges.push_back({cidx, kids[i].cost, crange});
         }
     };
     std::vector<trade::Label> labels;
     int best = trade::solve(N, origin_idx, target_idx, init_range, neighbours, labels);
+    // Match the XP2 Portuguese international range profile, not normal
+    // domestic routes. Keep all original distance settings intact.
+    bool harbor_retry = false;
+    if (best == -1 && !*reinterpret_cast<uint8_t*>(ctx+0x1a2) &&
+        *reinterpret_cast<int*>(ctx+0x1a4)==3 && *reinterpret_cast<int*>(ctx+0x1a8)==3 &&
+        *reinterpret_cast<int*>(ctx+0x1ac)>=45 && *reinterpret_cast<int*>(ctx+0x1b0)==3 &&
+        init_range==3*256) {
+        // Only inspect reached tiles near the endpoints. Keep the cache local
+        // to one search so reassignment of harbor ownership is visible.
+        std::vector<int8_t> cache(N,-1);
+        auto classify = [&](int i) {
+            if (i==origin_idx || i==target_idx) return trade::Tile::other;
+            const int x=i%width, y=i/width;
+            if ((abs(x-ox)>3 || abs(y-oy)>3) && (abs(x-tx)>3 || abs(y-ty)>3))
+                return trade::Tile::other;
+            if (cache[i]<0) cache[i]=static_cast<int8_t>(endpoint_tile(x,y,ox,oy,tx,ty));
+            return static_cast<trade::Tile>(cache[i]);
+        };
+        best = trade::solve_harbors(N,origin_idx,target_idx,init_range,neighbours,classify,labels);
+        harbor_retry = best>=0;
+    }
     if (best < 0) {
         if (best == -2)                      // hit the label cap: a real anomaly
             logmsg("solve: LABEL CAP (%d,%d)->(%d,%d) labels=%zu -> declining\n",
@@ -243,13 +422,13 @@ static int solve_and_writeback(uintptr_t ctx, uintptr_t table, int width, int he
     int steps = (int)chain.size();
     if (revisit) { logmsg("   REVISIT -> declining to avoid corrupt chain\n"); return 0; }
     // Final sanity (insurance behind the per-child guard): every consecutive step
-    // grid-adjacent, and enough steps to span origin->target (each move changes
-    // x,y by <=1, so moves >= max(|dx|,|dy|)).  Never writes back an impossible path.
+    // is a true hex neighbour, and enough steps to span origin->target (each move
+    // changes x,y by <=1, so moves >= max(|dx|,|dy|)).  Never writes back an
+    // impossible path, including the wrong-parity diagonals the old check missed.
     for (int i = 0; i + 1 < steps; i++) {
         int ax = chain[i] % width, ay = chain[i] / width;
         int bx = chain[i + 1] % width, by = chain[i + 1] / width;
-        int dx = ax - bx, dy = ay - by;
-        if (dx < -1 || dx > 1 || dy < -1 || dy > 1) {
+        if (!hex_adjacent(ax, ay, bx, by)) {
             logmsg("   NON-ADJACENT (%d,%d)-(%d,%d) -> declining\n", ax, ay, bx, by);
             return 0;
         }
@@ -285,13 +464,15 @@ static int solve_and_writeback(uintptr_t ctx, uintptr_t table, int width, int he
     // Confirmed-good path.  Record it for the periodic summary (always), and log
     // it once as proof-of-work even in quiet mode, then only at level>=1.
     g_last_ox = ox; g_last_oy = oy; g_last_tx = tx; g_last_ty = ty; g_last_steps = steps;
+    int lvl = live_loglevel();
     bool proof = !g_first_ok_logged;
-    if (g_loglevel >= 1 || proof) {
+    if (harbor_retry) logmsg("harbor: endpoint transfer (%d,%d)->(%d,%d)\n",ox,oy,tx,ty);
+    if (lvl >= 1 || proof || harbor_retry) {
         g_first_ok_logged = true;
         logmsg("solve: OK (%d,%d)->(%d,%d) cost=%d steps=%d labels=%zu route=%016llx%s\n",
                ox, oy, tx, ty, labels[best].cost, steps, labels.size(),
                (unsigned long long)trade::route_id(labels, best, width),
-               (proof && g_loglevel < 1) ? "  [first rescue; quiet hereafter]" : "");
+               (proof && lvl < 1) ? "  [first rescue; quiet hereafter]" : "");
         char buf[512]; int p = 0;
         for (int i = 0; i < steps && p < 460; i++) {
             int idx = chain[i];
@@ -384,7 +565,20 @@ int wrapper_fn(uintptr_t ctx, int ox, int oy, int tx, int ty, int a6, char a7) {
     if (!original_generatepath) return 0;   // could not wire -> safe NO_PATH, never deref null
     g_calls++;
     int r = original_generatepath(ctx, ox, oy, tx, ty, a6, a7);
-    vlog(2, "GP (%d,%d)->(%d,%d) r=%d\n", ox, oy, tx, ty, r);   // per-call: verbose only
+    // Diagnostic: log every long-haul (trade-corridor) GeneratePath call always-on
+    // so we can see whether an active route's GetTradeRoutePath actually reaches
+    // GeneratePath or is served from the precomputed trade graph (GetPathToCity)
+    // and never gets here.  Local/short calls stay verbose-only to limit volume.
+    {
+        int dxx = tx - ox, dyy = ty - oy;
+        if (dxx < 0) dxx = -dxx;
+        if (dyy < 0) dyy = -dyy;
+        if (dxx + dyy >= 4)
+            logmsg("GP (%d,%d)->(%d,%d) r=%d %s\n", ox, oy, tx, ty, r,
+                   gp_ok(r) ? "ok" : "FAIL");
+        else
+            vlog(2, "GP (%d,%d)->(%d,%d) r=%d\n", ox, oy, tx, ty, r);
+    }
     if (gp_ok(r)) return r;            // original succeeded — untouched
     g_fail++;
     int rr = rescue_handler(ctx);
@@ -417,7 +611,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved) {
             "%LOCALAPPDATA%\\Firaxis Games\\Sid Meier's Civilization VI\\Logs\\TradeFix.normal",
             g_marker_normal, MAX_PATH);
         g_loglevel = current_verbose_level();
-        logmsg("--- TradeFix V4-dev (solver, on-disk patch) loaded --- log=%s"
+        logmsg("--- TradeFix V4.0.0 (solver, on-disk patch) loaded --- log=%s"
                " (wiring deferred to first trade query)\n",
                g_loglevel == 2 ? "verbose" : g_loglevel == 1 ? "normal" : "quiet");
         // Do NOT wire here: we may be injected at the main menu, before
@@ -433,7 +627,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved) {
         // (lpReserved != NULL) the image is going away anyway, so skip it.
         if (!lpReserved && g_active) {
             *(volatile uintptr_t*)(base + CAVE_RVA + OFF_WRAPPER_PTR) = 0;
-            logmsg("--- TradeFix V4-dev unloaded (wrapper_ptr cleared) ---\n");
+            logmsg("--- TradeFix V4.0.0 unloaded (wrapper_ptr cleared) ---\n");
         }
         logmsg("stats: calls=%ld fails=%ld rescue_ok=%ld declined=%ld\n",
                g_calls, g_fail, g_rescue_ok, g_fail - g_rescue_ok);

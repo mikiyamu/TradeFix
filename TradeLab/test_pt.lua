@@ -31,3 +31,24 @@ UnitOperationTypes={PARAM_X0=1,PARAM_Y0=2,PARAM_X1=3,PARAM_Y1=4,MAKE_TRADE_ROUTE
 UnitManager={CanStartOperation=function(u,t,f,a)assert(a[1]==11 and a[2]==10 and a[3]==6 and a[4]==10)return false end}
 dofile("TradeLab/TradeLabUI/TLRome.lua")
 onTurn()
+
+GameInfo.Districts.DISTRICT_HARBOR={Index=4}
+Map.GetPlot=function(x,y)
+    return {IsWater=function()return x<=8 or y==4 or y%2==1 end,
+        GetDistrictType=function()return ((x==8 and y==10) or (x==9 and y==15)) and 4 or -1 end,
+        GetRouteType=function()return -1 end}
+end
+onTurn()
+
+Map.GetPlot=function(x,y)
+    return {IsWater=function()
+        if y%2==1 then return x==9 and y%6==3 and y~=3 end
+        return x==7 or x==8 or (x==9 and y==4) or (x==13 and y==22)
+    end,GetDistrictType=function()
+        if (x==10 and y==4) or (x==9 and (y==10 or y==22)) then return 3 end
+        return x==13 and y==22 and 4 or -1
+    end,GetRouteType=function()return -1 end}
+end
+onTurn()
+PlayerConfigurations[0].GetCivilizationTypeName=function()return "CIVILIZATION_ROME" end
+onTurn()

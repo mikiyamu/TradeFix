@@ -6,9 +6,11 @@ local function read(f)
     return tostring(r)
 end
 -- Read-only, restricted to this map's four matching origin coordinates.
-local function portugal(id,cities,reason)
+local function egyptRoutes(id,cities,reason)
     if not (cities[182] and cities[446] and cities[710] and cities[974]) then return false end
-    if PlayerConfigurations[id]:GetCivilizationTypeName()~="CIVILIZATION_PORTUGAL" then return false end
+    local civ=PlayerConfigurations[id]:GetCivilizationTypeName()
+    local rome=civ=="CIVILIZATION_ROME"
+    if not rome and civ~="CIVILIZATION_PORTUGAL" then return false end
     local me=Players[id]
     local tm=Game.GetTradeManager()
     local vis=PlayersVisibility[id]
@@ -16,7 +18,11 @@ local function portugal(id,cities,reason)
         local ok,v=pcall(fun)
         return ok and tostring(v) or "unknown"
     end
-    print("TLPT|BEGIN|turn="..Game.GetCurrentGameTurn().."|event="..reason..
+    local harborMap=Map.GetPlot(7,4):IsWater() and not Map.GetPlot(10,10):IsWater()
+    local sideMap=harborMap and not Map.GetPlot(10,4):IsWater()
+    if rome and not sideMap then return false end
+    local tag=rome and "TLROMESIDE" or sideMap and "TLPTSIDE" or harborMap and "TLPTH" or "TLPT"
+    print(tag.."|BEGIN|turn="..Game.GetCurrentGameTurn().."|event="..reason..
         "|capacity="..field(function()return me:GetTrade():GetOutgoingRouteCapacity()end)..
         "|active="..field(function()return me:GetTrade():GetNumOutgoingRoutes()end))
     for _,y in ipairs({4,10,16,22}) do
@@ -34,6 +40,34 @@ local function portugal(id,cities,reason)
         local gate=Map.GetPlot(8,y)
         local short=Map.GetPlot(7,y)
         local layout=field(function()
+            if sideMap then
+                local canal=GameInfo.Districts.DISTRICT_CANAL.Index
+                local harbor=GameInfo.Districts.DISTRICT_HARBOR.Index
+                local x=y==4 and 10 or 9
+                for i=6,13 do
+                    if not vis:IsRevealed(i,y) then return false end
+                    local plot=Map.GetPlot(i,y)
+                    if plot:IsWater()~=((i>6 and i<x) or (i==13 and y==22)) then return false end
+                    if (plot:GetDistrictType()==canal)~=(i==x and y~=16) then return false end
+                    if (plot:GetDistrictType()==harbor)~=(i==13 and y==22) then return false end
+                end
+                for _,dy in ipairs({-1,1}) do
+                    if Map.GetPlot(x-1,y+dy):IsWater() then return false end
+                    if Map.GetPlot(x,y+dy):IsWater()~=(dy==-1 and y~=4) then return false end
+                end
+                return true
+            end
+            if harborMap then
+                local harbor=GameInfo.Districts.DISTRICT_HARBOR.Index
+                if not short:IsWater() or not gate:IsWater() then return false end
+                if (gate:GetDistrictType()==harbor)~=(y==10) then return false end
+                if (Map.GetPlot(9,y-1):GetDistrictType()==harbor)~=(y==16) then return false end
+                for x=7,11 do
+                    if not vis:IsRevealed(x,y) then return false end
+                    if (x==9 or x==10) and Map.GetPlot(x,y):IsWater()~=(y==4) then return false end
+                end
+                return vis:IsRevealed(9,y-1)
+            end
             local canal=GameInfo.Districts.DISTRICT_CANAL
             local forest=GameInfo.Features.FEATURE_FOREST
             if not canal or not forest then return false end
@@ -47,7 +81,14 @@ local function portugal(id,cities,reason)
             end
             return vis:IsRevealed(8,y) and vis:IsRevealed(7,y)
         end)
-        local line="TLPT|ROW|y="..y.."|layout="..layout.."|road="..short:GetRouteType()
+        local line=tag.."|ROW|y="..y.."|layout="..layout.."|road="..short:GetRouteType()
+        if sideMap then
+            local cases={[4]="direct",[10]="side",[16]="noCanal",[22]="sideHarbor"}
+            line=line.."|case="..cases[y]
+        elseif harborMap then
+            local cases={[4]="coastal",[10]="ring3",[16]="ring2",[22]="inland"}
+            line=line.."|case="..cases[y]
+        end
         if not d then
             print(line.."|contact=false")
         else
@@ -74,7 +115,7 @@ local function portugal(id,cities,reason)
                 "|op="..op.."|path="..path)
         end
     end
-    print("TLPT|END")
+    print(tag.."|END")
     return true
 end
 
@@ -86,7 +127,7 @@ local function run(reason)
     for _,city in Players[id]:GetCities():Members() do
         cities[city:GetY()*w+city:GetX()]=city
     end
-    if portugal(id,cities,reason) then return end
+    if egyptRoutes(id,cities,reason) then return end
     if not (cities[6*w+6] and cities[12*w+6] and cities[18*w+6]) then
         log("SKIP|expected three Roman origins not found")
         return

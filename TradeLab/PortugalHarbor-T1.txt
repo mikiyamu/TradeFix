@@ -1,0 +1,6 @@
+TLPTH|BEGIN|turn=1|event=turn|capacity=4|active=0
+TLPTH|ROW|y=4|layout=true|road=-1|case=coastal|contact=true|player=1|rules=true|canFree=true|can=true|op=true|path=182,183,184,185,186,187
+TLPTH|ROW|y=10|layout=true|road=-1|case=ring3|contact=true|player=1|rules=true|canFree=false|can=false|op=false|path=none
+TLPTH|ROW|y=16|layout=true|road=-1|case=ring2|contact=true|player=1|rules=true|canFree=true|can=true|op=true|path=710,711,712,668,669,714,715
+TLPTH|ROW|y=22|layout=true|road=-1|case=inland|contact=true|player=1|rules=true|canFree=false|can=false|op=false|path=none
+TLPTH|END

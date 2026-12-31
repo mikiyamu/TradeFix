@@ -43,6 +43,8 @@ def main():
     if args.xp2:
         jobs.extend([(sys.executable, "range_probe.py"),
                      (sys.executable, "TradeFix/solver_pipeline_offline.py")])
+        if args.native:
+            jobs.append((sys.executable, "tests/harbor.py"))
     for cmd in jobs:
         print(f"Running {cmd[1]}", flush=True)
         subprocess.run(cmd, cwd=ROOT, check=True)

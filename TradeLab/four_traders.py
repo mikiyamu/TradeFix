@@ -49,7 +49,8 @@ def verify(db, rows, markets):
     else:
         assert db.execute("SELECT Name FROM Cities WHERE Plot=990").fetchone() == ('塔兰托',)
     # Foreign Trade + one per market + João III's first major-civ contact.
-    assert 1 + len(hubs) + int(rows[0] == 4) == 4
+    civ, = db.execute("SELECT CivilizationType FROM Players WHERE ID=0").fetchone()
+    assert 1 + len(hubs) + int(civ == 'CIVILIZATION_PORTUGAL') == 4
     assert not db.execute('PRAGMA foreign_key_check').fetchall()
     assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
 

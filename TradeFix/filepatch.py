@@ -7,14 +7,16 @@ sites and the harvest site into it.  The patch lives in the file, so the
 save-load `.text` remap restores it (self-healing) and no watchdog is needed.
 All displacements are RVA-relative => base-independent => final at patch time.
 
-Usage:  python filepatch.py <GameCore.dll> [-o out.dll] [--verify-only]
+Usage:  python filepatch.py <GameCore.dll> [--in-place | --restore | -o out.dll]
 Always writes a .orig backup next to the target before modifying in place.
 """
 import sys, os, struct, hashlib, argparse
-from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+from pathlib import Path
+import tempfile
 
 # --- build-pinned constants ------------------------------------------------
 BUILD_SHA   = "4de40abf7c739f53c1f3f825863ace84dc220e5a42d87620e56fceaf3fbd4dc8"
+PATCHED_SHA = "34dc3d22fe3cce198e0ceb9ad069bca6c5f343f059e17e8b1159c84122172068"
 IMAGE_BASE  = 0x180000000
 IAT_GMH_A   = 0x9B71C0      # GetModuleHandleA IAT slot RVA
 IAT_GPA     = 0x9B71D0      # GetProcAddress  IAT slot RVA
@@ -302,6 +304,19 @@ def fix_checksum(data: bytearray):
     struct.pack_into('<I', data, ck_off, newck)
     return newck
 
+def replace_core(path, data):
+    tmp = tempfile.NamedTemporaryFile(dir=Path(path).parent, delete=False)
+    pending = Path(tmp.name)
+    try:
+        with tmp:
+            tmp.write(data)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dll")
@@ -316,12 +331,22 @@ def main():
                     help="restore <dll> from its <dll>.orig backup and exit")
     a = ap.parse_args()
 
+    if sum((bool(a.out),a.in_place,a.restore)) > 1:
+        ap.error("Choose one of --in-place, --restore or --out")
     if a.restore:
         bak = a.dll + ".orig"
         if not os.path.exists(bak):
             print(f"no backup {bak}"); sys.exit(1)
-        data = open(bak,"rb").read()
-        open(a.dll,"wb").write(data)
+        data = Path(bak).read_bytes()
+        if hashlib.sha256(data).hexdigest() != BUILD_SHA:
+            sys.exit("ERROR: wrong backup version. Verify game files in Steam.")
+        current = hashlib.sha256(Path(a.dll).read_bytes()).hexdigest()
+        if current == BUILD_SHA:
+            print("Already original. No change.")
+            return
+        if current != PATCHED_SHA:
+            sys.exit("ERROR: unrecognized installation. Verify game files in Steam.")
+        replace_core(a.dll, data)
         print(f"restored {a.dll} from {bak} (sha {hashlib.sha256(data).hexdigest()[:16]}...)")
         return
 
@@ -334,18 +359,26 @@ def main():
             print("ERROR: this file already has a .tfix section (already patched). "
                   "Use --restore first, or patch the .orig backup.")
             sys.exit(1)
-        print(f"WARNING: not the pinned build {BUILD_SHA}; patching anyway")
+        sys.exit("ERROR: unsupported GameCore SHA-256. No change.")
+    if a.in_place and a.auto_load:
+        ap.error("The release installer only supports the Steam launcher in-place")
+    if a.out and Path(a.out).resolve() in (Path(a.dll).resolve(),Path(a.dll+'.orig').resolve()):
+        ap.error("Output must not replace the input or backup")
     slen, tlen, nva, nraw = patch(raw, add_import=a.auto_load)
     newck = fix_checksum(raw)
     print(f"stub={slen}B tramp={tlen}B  new section .tfix VA=0x{nva:X} rawptr=0x{nraw:X}")
     print(f"PE checksum fixed -> 0x{newck:X}; final size 0x{len(raw):X}")
 
     if a.in_place:
+        if hashlib.sha256(raw).hexdigest() != PATCHED_SHA:
+            sys.exit("ERROR: unexpected patched output. No change.")
         bak = a.dll + ".orig"
         if not os.path.exists(bak):
             import shutil; shutil.copy2(a.dll, bak)
             print(f"backed up original -> {bak}")
-        open(a.dll,"wb").write(raw)
+        if hashlib.sha256(Path(bak).read_bytes()).hexdigest() != BUILD_SHA:
+            sys.exit("ERROR: existing .orig backup does not match the supported build. No change.")
+        replace_core(a.dll, raw)
         print(f"patched in place: {a.dll} ({len(raw)} bytes)")
     else:
         out = a.out or (a.dll + ".patched")
