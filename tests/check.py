@@ -40,6 +40,7 @@ def main():
             build.build(Path(folder) / "mod")
             print("PASS: V5 Workshop mod builds and is complete", flush=True)
     jobs = [
+        ("texlua", "tests/foldback_preview.lua"),
         ("texlua", "test_probe.lua"),
         ("texlua", "TradeLab/test_origin.lua"),
         (sys.executable, "TradeLab/test_log.py"),
@@ -47,6 +48,7 @@ def main():
     ]
     if args.xp2:
         jobs.extend([(sys.executable, "range_probe.py"),
+                     (sys.executable, "tests/revisit_path.py"),
                      (sys.executable, "TradeFix/solver_pipeline_offline.py")])
         if args.native:
             jobs.append((sys.executable, "tests/harbor.py"))

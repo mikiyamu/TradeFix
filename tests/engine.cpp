@@ -390,8 +390,8 @@ void real_steps(void* search, int tile, int left, std::vector<trade::Edge>& edge
     field<short>(&node, 0x4A) = 0;
 }
 
-// V4's algorithm on top of CreateChildren: the answer V5 has to reproduce.
-Answer reference(void* search, const Query& q, bool& harbor) {
+// Independent replay with uncached CreateChildren edges, including repeated visits.
+Answer reference(void* search, const Query& q, bool& harbor, long& repeats) {
     prepare(search, q);
     const int width = world.map.width, tiles = width * world.map.height;
     const int from = world.index(q.from[0], q.from[1]), to = world.index(q.to[0], q.to[1]);
@@ -400,32 +400,34 @@ Answer reference(void* search, const Query& q, bool& harbor) {
     std::vector<trade::Label> labels;
     int best = trade::solve(tiles, from, to, initial, expand, labels);
     harbor = false;
+    auto classify = [&](int tile) {
+        const Plot& p = world.plots[tile];
+        const bool water = p.terrain >= 15;
+        if (tile == from || tile == to) return trade::Tile::other;
+        const int id = p.data.district;
+        if (id < 0 || world.districts[id].type == kCanal)
+            return water ? trade::Tile::other : trade::Tile::inland;
+        if (world.districts[id].type != kHarbor) return trade::Tile::other;
+        const City& c = world.cities[world.owner_city[id]];
+        const int city = world.index(c.x, c.y);
+        return city == from ? trade::Tile::origin_port : city == to ? trade::Tile::destination_port
+                                                                    : trade::Tile::other;
+    };
     if (best == -1 && world.portugal) {
-        auto classify = [&](int tile) {
-            const Plot& p = world.plots[tile];
-            const bool water = p.terrain >= 15;
-            if (tile == from || tile == to) return trade::Tile::other;
-            const int id = p.data.district;
-            if (id < 0 || world.districts[id].type == kCanal)
-                return water ? trade::Tile::other : trade::Tile::inland;
-            if (world.districts[id].type != kHarbor) return trade::Tile::other;
-            const City& c = world.cities[world.owner_city[id]];
-            const int city = world.index(c.x, c.y);
-            return city == from ? trade::Tile::origin_port : city == to ? trade::Tile::destination_port
-                                                                        : trade::Tile::other;
-        };
         best = trade::solve_harbors(tiles, from, to, initial, expand, classify, labels);
         harbor = best >= 0;
     }
-    Answer a;
-    std::vector<bool> seen(tiles);
+    Answer full;
+    full.ok = best >= 0;
+    std::vector<bool> visited(tiles);
+    bool repeated = false;
     for (int i = best; i >= 0; i = labels[i].parent) {
-        if (seen[labels[i].node]) return {};
-        seen[labels[i].node] = true;
-        a.steps.push_back({labels[i].node, labels[i].range, 0});
+        repeated |= visited[labels[i].node];
+        visited[labels[i].node] = true;
+        full.steps.push_back({labels[i].node, labels[i].range, 0});
     }
-    a.ok = best >= 0;
-    return a;
+    repeats += repeated;
+    return full;
 }
 
 // The cached step model of rescue.cpp against the core, for every tile and range.
@@ -548,11 +550,95 @@ void test_plugin(const wchar_t* path, const wchar_t* core_path) {
     std::puts("PASS: plugin interface, 3 rounds");
 }
 
+// The two southern corridors of TradeLab_Rome_Revisit, in one search pool.
+void test_foldback(const wchar_t* path) {
+    Shell shell = open_shell(path);
+    CHECK(redirected(), "foldback DLL inactive");
+    attach_world();
+    make_world(1, 44, 26, 0);
+    world.short_land = world.portugal = false;
+    world.sees_all = world.embarks = true;
+    world.road_bonus = -1;
+    std::fill(world.tunnel_at.begin(), world.tunnel_at.end(), 0);
+    for (Plot& p : world.plots) {
+        p.flags = 8;
+        p.terrain = 2;
+        p.feature = p.road = -1;
+        p.cost = 1;
+    }
+    auto open = [](int x, int y, bool city = false, bool hill = false) {
+        Plot& p = *plot_at(x, y);
+        p.flags = 0;
+        p.terrain = hill ? 1 : 0;
+        p.cost = hill ? 3 : 1;
+        p.road = hill ? -1 : 0;
+        if (!city) return;
+        City c{};
+        c.x = x; c.y = y; c.post = true;
+        p.two_domains = true;
+        p.data.domains = 4;
+        p.data.owner = 0;
+        p.data.district = (int)world.districts.size();
+        world.owner_city.push_back((int)world.cities.size());
+        world.cities.push_back(c);
+        world.districts.push_back(District{});
+    };
+    for (int y : {6, 12}) {
+        for (int x = 6; x <= 9; ++x) open(x, y, x == 6);
+        open(8, y+1, false, true);
+        open(9, y+1, true);
+        for (int x = 9; x <= 21; ++x) open(x, y-1, y == 12 && x == 21);
+    }
+    open(21, 6, false, true);
+    open(22, 6, true);
+    for (int x = 22; x <= 29; ++x) open(x, 4, x == 29);
+    Manager own{};
+    make_searches(own, 1);
+    make_searches(pool(), 4);
+    void* mine = own.begin[0];
+    Query cases[] = {{{6,12},{21,11}}, {{6,6},{29,4}}};
+    for (int k = 0; k < 2; ++k) {
+        const Query& q = cases[k];
+        CHECK(!original(mine, q).ok, "expected original miss %d", k);
+        bool harbor = false;
+        long repeats = 0;
+        Answer want = reference(mine, q, harbor, repeats);
+        CHECK(want.ok && repeats == 1 && want.steps.size() == (k ? 29u : 19u), "bad reference %d", k);
+        Answer actual = through_pool(q);
+        CHECK(actual == want && with_search(mine, q) == want, "copy mismatch %d", k);
+        std::vector<int> path;
+        for (auto step = actual.steps.rbegin(); step != actual.steps.rend(); ++step)
+            path.push_back((*step)[0]);
+        alignas(16) char record[0x220]{};
+        field<char>(record, 0x138) = field<char>(record, 0x1C8) = 1;
+        field<int*>(record, 0x180) = path.data();
+        field<int*>(record, 0x188) = path.data() + path.size();
+        const auto advance = function<int (*)(void*)>(0x3836C0);
+        for (int lap = 0; lap < 2; ++lap) {
+            for (int i = 1; i < (int)path.size(); ++i)
+                CHECK(advance(record) == path[i] && field<int>(record, 0x1B0) == i, "outbound step %d", i);
+            for (int i = (int)path.size()-2; i >= 0; --i)
+                CHECK(advance(record) == path[i] && field<int>(record, 0x1B0) == i, "return step %d", i);
+        }
+        std::reverse(want.steps.begin(), want.steps.end());
+        CHECK(want.steps[3][0] == want.steps[5][0] && want.steps[3][1] == 12*256 &&
+              want.steps[5][1] == 14*256, "first crossing");
+        if (k) CHECK(want.steps[18][0] == want.steps[20][0] && want.steps[18][1] == 256 &&
+                     want.steps[20][1] == 14*256, "second crossing");
+        std::printf("PASS: Rome %d visits:", (int)want.steps.size());
+        for (auto step : want.steps) std::printf(" %d", step[0]);
+        std::puts("");
+    }
+    pool() = Manager{};
+    close_shell(shell);
+}
+
 void test_search(const wchar_t* path, unsigned seed, int maps, bool speed) {
     Shell shell = open_shell(path);
     CHECK(redirected(), "the fix is not active");
     attach_world();
     long queries = 0, same = 0, found = 0, harbors = 0, wrapped = 0, tunnels = 0, none = 0, compared = 0;
+    long repeats = 0;
     Manager own{};
     for (int n = 0; n < maps; ++n) {
         std::mt19937 rng(seed + n);
@@ -598,7 +684,7 @@ void test_search(const wchar_t* path, unsigned seed, int maps, bool speed) {
             bool harbor = false;
             if (base.ok) ++same;
             else {
-                base = reference(mine, q, harbor);
+                base = reference(mine, q, harbor, repeats);
                 ++(base.ok ? found : none);
                 harbors += harbor && base.ok;
                 for (std::size_t i = 1; base.ok && i < base.steps.size(); ++i) {
@@ -635,6 +721,7 @@ void test_search(const wchar_t* path, unsigned seed, int maps, bool speed) {
         CHECK(!wrong, "%d different answers with 8 threads on map %u", wrong.load(), seed + n);
     }
     if (!speed) {
+        std::printf("Routes with repeated plots: %ld\n", repeats);
         std::printf("PASS: %d maps, %ld steps equal to CreateChildren, %ld queries: %ld as before, %ld found again "
                     "(%ld by the harbor rule, %ld across the map edge, %ld through tunnels), %ld without a route\n",
                     maps, compared, queries, same, found, harbors, wrapped, tunnels, none);
@@ -663,6 +750,7 @@ int wmain(int argc, wchar_t** argv) {
     SetUnhandledExceptionFilter(report_crash);
     CHECK(argc >= 4, "see the top of this file");
     const std::wstring mode = argv[1];
+    if (mode == L"foldback") { test_foldback(argv[2]); return 0; }
     if (mode == L"shell") test_shell(argv[2], std::wstring(argv[3]) == L"active");
     else if (mode == L"plugin") test_plugin(argv[2], argv[3]);
     else test_search(argv[2], (unsigned)_wtoi(argv[3]), argc > 4 ? _wtoi(argv[4]) : 1, argc > 5);

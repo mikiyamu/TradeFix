@@ -82,6 +82,9 @@ def main():
         shell, plugin = folder / "mod" / build.SHELL, folder / "mod" / build.PLUGIN
 
         original = Game(folder / "original", core, program)
+        log = original.run("Rome", "foldback", shell, "both")
+        if log.count(" foldback route=") != 4:
+            raise SystemExit(f"Expected both repeated routes through both callers:\n{log}")
         if args.speed:
             original.run("speed", "search", shell, 100, 4, "speed")
             return

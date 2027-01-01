@@ -4,6 +4,14 @@
 
 **[创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3867672825)** · [算法讲解](docs/algorithm.md) · [反馈问题](https://github.com/mikiyamu/TradeFix/issues) · [MIT 许可证](LICENSE)
 
+## 5.1.0 更新
+
+商人可以在贸易站补给后原路返回路口，再继续前往终点。启用 Better Trade Screen 4.2 时，预览会分段绘制长航线和折返路线，保持跨地图边界的白线连续。选城前沿用总览设置，选城后只显示当前路线。180° 掉头时箭头衔接仍较生硬，已列入[待办事项](TODO.md)。
+
+使用过本地测试包的玩家请先停用折返试验版和独立商路预览，再启用工坊正式版。Better Trade Screen 为可选模组。预览适配基于 [astog 的 MIT 许可代码](TradeFixWorkshop/vendor/BetterTradeScreen/)。
+
+可用[罗马折返地图](TradeLab/TradeLab_Rome_Revisit.Civ6Map)和[测试说明](TradeLab/RomeRevisit.md)核对两处折返，也可以用[锐角地图](TradeLab/TradeLab_Rome_Acute.Civ6Map)检查 60° 转弯。
+
 ## 安装
 
 1. 在[创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3867672825)订阅“TradeFix 商路寻路修复”。
@@ -46,7 +54,7 @@ V4 仍可从[发布页](https://github.com/mikiyamu/TradeFix/releases/tag/v4.0.0
 
 罗马商人本来能绕到贸易站补给，再走到目的地。给他多开一条平地直道，绕行路线明明还在，目的地却从列表里消失了。
 
-两条路在同一格汇合时，原版寻路可能只留下累计代价较低的分支。走直道的商人少花了代价，也错过了补给，剩余距离不足以抵达终点。TradeFix 在原版搜索失败时，按**累计代价和剩余贸易距离**保留多种到达方式，再从可行的完整路线中选择代价最低的一条。原版已找到的路线保持不变，商路收益也不变。
+两条路在同一格汇合时，原版寻路可能只留下累计代价较低的分支。走直道的商人少花了代价，也错过了补给，剩余距离不足以抵达终点。TradeFix 在原版搜索失败时，按**累计代价和剩余贸易距离**保留多种到达方式，再从可行的完整路线中选择代价最低的一条。原版已找到的路线保持不变。补回路线若重复经过铁路或贸易站，游戏可能按经过次数计算收益。
 
 葡萄牙的国际商路还可以在城市与它自己的第三环港口之间接驳，起点和目的地都可以。TradeFix 只在上述搜索仍然失败时尝试接驳。运河、第三方港口和贸易站没有独立豁免。
 

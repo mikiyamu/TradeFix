@@ -21,6 +21,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SOURCE = HERE / "src"
+sys.path.insert(0, str(ROOT / "TradeLab"))
+from build_preview import BTS, preview_files
 VERSION = re.search(r'"ProductVersion", "([\d.]+)"',
                     (SOURCE / "version.rc").read_text(encoding="utf-8")).group(1)
 FOLDER = "TradeFixWorkshop"
@@ -79,6 +81,14 @@ def check(mod):
     for text in root.findall("./LocalizedText/Text[@id='LOC_TRADEFIX_V5_DESCRIPTION']/*"):
         require(VERSION in text.text, f"the {text.tag} description names another version")
 
+    rule = root.find("./ActionCriteria/Criteria[@id='TradeFixBTS']/ModInUse")
+    require(rule is not None and rule.text == BTS, "missing Better Trade Screen condition")
+    action = root.find("./InGameActions/ImportFiles[@id='TradeFixBTSPreview']")
+    require(action is not None and action.findtext("Criteria") == "TradeFixBTS",
+            "preview must only load with Better Trade Screen")
+    require({f.text for f in action.findall(".//File")} == {"UI/TradeSupport.lua", "UI/Choosers/TradeRouteChooser.lua"},
+            "unexpected preview files")
+
     # The redirect, applied to the game's own table and to one another mod has changed.
     sql = (mod / "Config/TradeFixV5_GameCore.sql").read_text(encoding="ascii")
     for prefix, expected in (("GameCore_XP2", (root.get("id"), Path(SHELL).name)),
@@ -111,6 +121,12 @@ def build(mod):
     """Create the complete mod in the new folder mod."""
     shutil.copytree(HERE / "mod", mod)
     shutil.copyfile(ROOT / "LICENSE", mod / "LICENSE.txt")
+    source = HERE / "vendor" / "BetterTradeScreen"
+    for relative, lua in preview_files(source, focus=True).items():
+        dest = mod / relative
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(lua, encoding="utf-8")
+    shutil.copyfile(source / "LICENSE.md", mod / "BetterTradeScreen-LICENSE.txt")
     compile_dlls(mod)
     check(mod)
 

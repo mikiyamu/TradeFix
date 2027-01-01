@@ -4,7 +4,7 @@
 // tile, then hand the result back in the engine's own path format.
 //
 // The engine runs several trade searches at once on worker threads, each with its
-// own search object. Nothing here is shared between calls except the counters.
+// own search object. Foldback routes also retain one buffer per search.
 #include "rescue.hpp"
 #include "../../TradeFix/harbor.hpp"
 #include "../../TradeFix/solver.hpp"
@@ -14,6 +14,7 @@
 #include <atomic>
 #include <climits>
 #include <cstring>
+#include <map>
 
 using game::Node;
 
@@ -25,6 +26,18 @@ constexpr int kLoggedRoutes = 200;  // per loaded core, keeps the log small
 unsigned char* core;
 std::atomic<long> searches, failures, rescued, declined, logged;
 std::atomic<long long> ticks, slowest;
+
+// Both TestPath callers own their search until CopyPath returns. Different
+// searches may run concurrently. Insertion never invalidates another entry.
+std::map<void*, std::vector<Node>> chains;
+SRWLOCK chain_lock = SRWLOCK_INIT;
+Node* visit_nodes(void* search, std::size_t count) {
+    AcquireSRWLockExclusive(&chain_lock);
+    struct Unlock { ~Unlock() { ReleaseSRWLockExclusive(&chain_lock); } } unlock;
+    auto& nodes = chains[search];
+    nodes.resize(count);
+    return nodes.data();
+}
 
 template<class T> T& field(void* object, int offset) {
     return *reinterpret_cast<T*>(static_cast<char*>(object) + offset);
@@ -271,25 +284,33 @@ bool rescue(void* search) {
     std::vector<trade::Label> labels;
     int best = trade::solve(tiles, origin, target, initial, expand, labels);
     const bool harbor = best == -1 && harbor_rule;
+    auto classify = [&](int tile) { return roles[tile]; };
     if (harbor)
-        best = trade::solve_harbors(tiles, origin, target, initial, expand,
-                                    [&](int tile) { return roles[tile]; }, labels);
+        best = trade::solve_harbors(tiles, origin, target, initial, expand, classify, labels);
     if (best < 0 || !steps.understood()) return false;
 
-    // A path in the engine's format is a chain of nodes, so no tile can appear twice.
+    // The normal writeback has only one node per plot.
     std::vector<int> route;
     std::vector<bool> seen(tiles);
+    bool repeated = false;
     for (int i = best; i >= 0; i = labels[i].parent) {
         const int tile = labels[i].node;
         const Node& node = columns[tile % width][tile / width];
-        if (seen[tile] || node.x != tile % width || node.y != tile / width) return false;
+        if (node.x != tile % width || node.y != tile / width) return false;
+        repeated |= seen[tile];
         seen[tile] = true;
         route.push_back(i);
     }
+    Node* visits = nullptr;
+    if (repeated) visits = visit_nodes(search, route.size());
     Node* last = nullptr;
     for (std::size_t i = route.size(); i-- > 0;) {  // from the origin to the target
         const trade::Label& label = labels[route[i]];
-        Node& node = columns[label.node % width][label.node / width];
+        Node& node = visits ? visits[i] : columns[label.node % width][label.node / width];
+        if (visits) {
+            node.x = label.node % width;
+            node.y = label.node / width;
+        }
         node.parent = last;
         node.range = label.range;
         node.extra = 0;
@@ -300,8 +321,8 @@ bool rescue(void* search) {
     field<Node*>(search, game::kResult) = last;
 
     if (logged++ < kLoggedRoutes)
-        log_line("found (%d,%d)->(%d,%d) tiles=%d cost=%d%s route=%016llx", from_x, from_y, to_x, to_y,
-                 (int)route.size(), labels[best].cost, harbor ? " harbor" : "",
+        log_line("found (%d,%d)->(%d,%d) tiles=%d cost=%d%s%s route=%016llx", from_x, from_y, to_x, to_y,
+                 (int)route.size(), labels[best].cost, harbor ? " harbor" : "", repeated ? " foldback" : "",
                  (unsigned long long)trade::route_id(labels, best, width));
     return true;
 }
@@ -314,6 +335,7 @@ long long now() {
 }  // namespace
 
 void rescue_attach(unsigned char* module) {
+    chains.clear();
     core = module;
     searches = failures = rescued = declined = logged = 0;
     ticks = slowest = 0;

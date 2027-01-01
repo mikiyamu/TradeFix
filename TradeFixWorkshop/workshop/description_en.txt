@@ -5,12 +5,15 @@ TradeFix steps in only when the game finds no route. It searches again and resto
 [list]
 [*]Works on land and sea, including routes through canals and tunnels and across the east-west edge of the map.
 [*]International routes of Portugal can cross between a city and its own Harbor three tiles away, at either end of the route.
-[*]Routes that the game finds by itself stay the same, and so do yields.
+[*]New in 5.1.0, Traders can visit a Trading Post and double back through the same junction. Vanilla routes stay unchanged. The game may count repeated visits to railroads and Trading Posts toward yields on restored routes.
+[*]With Better Trade Screen 4.2 enabled, previews handle turns, long routes and map seams. Selecting a city focuses the preview on that route. Arrows can still change direction abruptly at a U-turn.
 [*]Traders do not get more range. Cities that really are too far away stay out of reach.
 [/list]
 
 [h1]How to use[/h1]
 Subscribe, enable the mod under Additional Content in the main menu, then start or load a Gathering Storm game. Existing saves work. Disable the mod or unsubscribe to return to the original pathfinding.
+
+If you used the local Foldback test and standalone preview, disable both before enabling this version. Better Trade Screen is optional.
 
 [h1]Requirements[/h1]
 [list]
@@ -39,4 +42,5 @@ Start or load a game, then open this log file.
 When you report a problem, please attach this log and name your civilization, the origin and the destination.
 
 [h1]Thanks[/h1]
+The preview integration uses [url=https://steamcommunity.com/sharedfiles/filedetails/?id=873246701]Better Trade Screen[/url] 4.2 by astog. Its MIT license is included.
 To cru121 for [url=https://github.com/cru121/civ6-gamecore-reference]civ6-gamecore-reference[/url], which helped to understand the original pathfinding.
