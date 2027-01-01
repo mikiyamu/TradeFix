@@ -1,0 +1,2 @@
+This file does nothing. Importing it keeps TradeFix among the mods of a running game,
+and only then does the game apply Config/TradeFixV5_GameCore.sql.

@@ -1,5 +1,7 @@
 # TradeFix V4.0.0 构建与验证
 
+V4 是修改磁盘上游戏核心的旧版，玩家请改用[创意工坊版](../README.md)。本目录的 [solver.hpp](solver.hpp) 和 [harbor.hpp](harbor.hpp) 由两个版本共用。
+
 使用 Windows x64 和 MinGW-w64 的 64 位 g++。在仓库根目录执行以下 PowerShell 命令，输出到独立的 `build` 目录。重新编译前请退出使用该目录的游戏实例。
 
 ```powershell
@@ -18,7 +20,7 @@ Windows《文明 VI：风云变幻》XP2 构建 26595377。开发时使用的 `G
 4de40abf7c739f53c1f3f825863ace84dc220e5a42d87620e56fceaf3fbd4dc8
 ```
 
-游戏核心由玩家本地安装提供。版本不匹配时请停用补丁。脚本遇到未知哈希会停止写入。发布包用户请按[安装与使用](../README.md#安装与使用)或[完整卸载](../README.md#完整卸载)操作。
+游戏核心由玩家本地安装提供。版本不匹配时请停用补丁。脚本遇到未知哈希会停止写入。发布包用户请按 V4 说明的[安装与使用](https://github.com/mikiyamu/TradeFix/blob/v4.0.0/README.md#安装与使用)或[完整卸载](https://github.com/mikiyamu/TradeFix/blob/v4.0.0/README.md#完整卸载)操作。
 
 ## 安装磁盘补丁
 
@@ -36,7 +38,7 @@ Get-FileHash -LiteralPath $core -Algorithm SHA256
 python TradeFix/filepatch.py "$core" --in-place
 ```
 
-按[根目录说明](../README.md#安装与使用)配置 Steam 启动选项。不要把 `TradeFix.dll` 复制到游戏的 Expansion2 目录，这可能导致模组加载失败。
+按 [V4 说明](https://github.com/mikiyamu/TradeFix/blob/v4.0.0/README.md#安装与使用)配置 Steam 启动选项。不要把 `TradeFix.dll` 复制到游戏的 Expansion2 目录，这可能导致模组加载失败。
 
 ## 还原游戏核心
 

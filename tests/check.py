@@ -7,6 +7,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "TradeFixWorkshop"))
+import build  # noqa: E402
 
 
 def check_mods():
@@ -25,7 +27,8 @@ def check_mods():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xp2", action="store_true", help="Include licensed local XP2 replay")
-    parser.add_argument("--native", action="store_true", help="Test the C++17 solver with g++")
+    parser.add_argument("--native", action="store_true",
+                        help="Test the C++17 solver and build the V5 Workshop mod with g++")
     args = parser.parse_args()
     check_mods()
     if args.native:
@@ -34,6 +37,8 @@ def main():
             subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra",
                             "tests/solver.cpp", "-o", exe], cwd=ROOT, check=True)
             subprocess.run([exe], check=True)
+            build.build(Path(folder) / "mod")
+            print("PASS: V5 Workshop mod builds and is complete", flush=True)
     jobs = [
         ("texlua", "test_probe.lua"),
         ("texlua", "TradeLab/test_origin.lua"),
@@ -45,6 +50,7 @@ def main():
                      (sys.executable, "TradeFix/solver_pipeline_offline.py")])
         if args.native:
             jobs.append((sys.executable, "tests/harbor.py"))
+            jobs.append((sys.executable, "tests/engine.py"))
     for cmd in jobs:
         print(f"Running {cmd[1]}", flush=True)
         subprocess.run(cmd, cwd=ROOT, check=True)

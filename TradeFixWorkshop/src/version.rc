@@ -1,0 +1,20 @@
+// Civ6DllLoader refuses plugins without version information, and it must have ID 1.
+1 VERSIONINFO
+FILEVERSION 5,0,0,0
+PRODUCTVERSION 5,0,0,0
+FILEOS 0x40004
+FILETYPE 2
+{
+    BLOCK "StringFileInfo" {
+        BLOCK "040904B0" {
+            VALUE "FileDescription", "TradeFix, trade route pathfinding fix for Civilization VI: Gathering Storm"
+            VALUE "FileVersion", "5.0.0"
+            VALUE "ProductName", "TradeFix"
+            VALUE "ProductVersion", "5.0.0"
+            VALUE "LegalCopyright", "MIT License, https://github.com/mikiyamu/TradeFix"
+        }
+    }
+    BLOCK "VarFileInfo" {
+        VALUE "Translation", 0x409, 1200
+    }
+}

@@ -1,0 +1,42 @@
+[h1]What it fixes[/h1]
+Your Trader could detour to a Trading Post, refill its range and reach the destination, and yet that city is missing from the list. The cause is the game's pathfinding: on each tile it keeps only the cheapest way to get there, even when that leaves too little range to finish the trip.
+
+TradeFix steps in only when the game finds no route. It searches again and restores the cheapest route that works.
+[list]
+[*]Works on land and sea, including routes through canals and tunnels and across the east-west edge of the map.
+[*]International routes of Portugal can cross between a city and its own Harbor three tiles away, at either end of the route.
+[*]Routes that the game finds by itself stay the same, and so do yields.
+[*]Traders do not get more range. Cities that really are too far away stay out of reach.
+[/list]
+
+[h1]How to use[/h1]
+Subscribe, enable the mod under Additional Content in the main menu, then start or load a Gathering Storm game. Existing saves work. Disable the mod or unsubscribe to return to the original pathfinding.
+
+[h1]Requirements[/h1]
+[list]
+[*]Civilization VI for Windows with Gathering Storm. [b]Do not enable it on the native macOS or Linux versions.[/b]
+[*]Game version 1.0.12.74. After a game update the fix turns itself off until this mod supports the new version. The game keeps working as usual.
+[*]Not tested in multiplayer. If you want to try it, all players need the same version of this mod, otherwise the game may go out of sync.
+[/list]
+
+[h1]About the DLLs[/h1]
+Lua cannot change pathfinding, so this mod contains two DLLs. They change the trade route search in memory only. They do not touch any game file and do not use the network. The source code is on [url=https://github.com/mikiyamu/TradeFix]GitHub[/url], and you can build it yourself.
+
+Some mods install Civ6DllLoader, for example Base Game Bug Fixes. This mod supports that loader, so you can enable both.
+
+[h1]If you have installed TradeFix V4[/h1]
+Remove injector.exe from the Steam launch options first, then restore the game core as described on GitHub.
+
+[h1]Is it working?[/h1]
+Start or load a game, then open this log file.
+[code]%LOCALAPPDATA%\Firaxis Games\Sid Meier's Civilization VI\Logs\TradeFixV5.log[/code]
+[list]
+[*][b]active[/b] means that the fix is on.
+[*][b]found[/b] means that a route was restored. The line shows the coordinates of both cities and the number of tiles.
+[*][b]inactive[/b] means that the fix is off. The same line gives the reason.
+[*]If there is no such file, check that the mod is enabled and that you have entered a Gathering Storm game.
+[/list]
+When you report a problem, please attach this log and name your civilization, the origin and the destination.
+
+[h1]Thanks[/h1]
+To cru121 for [url=https://github.com/cru121/civ6-gamecore-reference]civ6-gamecore-reference[/url], which helped to understand the original pathfinding.
